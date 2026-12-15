@@ -23,6 +23,7 @@ archives:
       - LICENSE*
       - README*
       - man/*
+      - skills/**/*
     format_overrides:
       - goos: windows
         formats:
