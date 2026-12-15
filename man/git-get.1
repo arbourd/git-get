@@ -1,92 +1,124 @@
-.TH GIT-GET 1 "2026-11-10" "git-get" "User Commands"
+.TH GIT-GET 1 "2026-12-14" "git-get" "User Commands"
 .SH NAME
-git-get \- clone a git repository to GETPATH
+git-get \- clone a Git repository into a directory tree under GETPATH
 .SH SYNOPSIS
-.B git-get
-.RI [ options ]
-.I repository
+.B git\-get
+.RI [ <options> ]
+.I <repository>
 .SH DESCRIPTION
-.B git-get
-clones a git repository to a structured path under
-.B GETPATH
-(default:
-.IR ~/src ),
-mirroring the repository's URL as a directory hierarchy in the style of
-.BR go-get (1).
-For example,
-.I github.com/arbourd/git-get
-is cloned to
-.IR $GETPATH/github.com/arbourd/git-get .
+.B git\-get
+clones a repository to
+.IR $GETPATH/<host>/<path> ,
+like
+.BR "go get" .
+It prints the absolute path to standard output.
 .PP
-If the destination already contains a
+If the destination contains a
 .I .git
-directory,
-.B git-get
-exits without re-cloning.
+file or directory, git\-get prints the existing path without fetching or
+pulling.
+If the destination exists without a
+.I .git
+file or directory, git\-get reports an error.
+git\-get uses
+.B git ls\-remote
+to check the remote before it creates any directories.
+.PP
+git\-get shows a spinner when standard error is a terminal and verbose output
+is off.
 .SH OPTIONS
-.TP
-.BR \-h ", " \-\-help
-Print usage information and exit.
-.TP
-.BR \-v ", " \-\-verbose
-Print git commands and output to standard error.
-.TP
-.B \-\-version
-Print the version and exit.
-.B \-v
-alone (without a repository) also prints the version.
-.TP
-.B \-\-
-Treat every following argument as a repository, even if it begins with a dash.
-.SH ARGUMENTS
-.TP
-.I repository
-The repository to clone. Accepted forms:
-.RS
-.IP \(bu 4
-Bare path:
-.I github.com/user/repo
-.IP \(bu 4
-HTTPS URL:
-.I https://github.com/user/repo.git
-.IP \(bu 4
-SSH URL:
-.I git@github.com:user/repo.git
+.I <repository>
+.RS 4
+Pass one repository. Common forms include
+.IR <host>/<owner>/<repo> ,
+.IR https://<host>/<owner>/<repo>.git ,
+.IR ssh://git@<host>/<owner>/<repo>.git ,
+and
+.IR git@<host>:<owner>/<repo>.git .
+.PP
+git\-get uses HTTPS for
+.IR <host>/<owner>/<repo> .
+It removes a trailing
+.I .git
+from the destination path and omits the port and credentials.
 .RE
-.SH ENVIRONMENT
-.TP
-.B GETPATH
-Root directory for cloned repositories. Takes precedence over
-.BR get.path .
+.PP
+.BR \-v ", " \-\-verbose
+.RS 4
+Print the Git commands and their output to standard error.
+When you pass
+.B \-v
+on its own, git\-get prints the version and exits.
+.RE
+.PP
+.BR \-h ", " \-\-help
+.RS 4
+Print usage information and exit. Git intercepts
+.B git get \-\-help
+to show this page, so use
+.B \-h
+for the usage text.
+.RE
+.PP
+.B \-\-version
+.RS 4
+Print the version and exit.
+.RE
+.PP
+.B \-\-
+.RS 4
+End option parsing. The repository argument can begin with a dash.
+.RE
+.PP
+When cloning, put options before or after the repository.
+A clone invocation rejects unknown or duplicate options and extra arguments.
 .SH CONFIGURATION
-.TP
+.B GETPATH
+.RS 4
+Environment variable that sets the root directory for cloned repositories.
+.RE
+.PP
 .B get.path
-Git config key for the root directory. Set with:
-.RS
+.RS 4
+Root directory from the global Git configuration.
+.RE
+.PP
+git\-get checks \fBGETPATH\fR first, then \fBget.path\fR.
+If both are empty, it uses
+.IR ~/src .
+.PP
+git\-get expands environment variables, bare
+.IR ~ ,
+and a leading
+.IR ~/ .
+The resulting root must be an absolute path.
+.PP
+To set a different default root or rewrite GitHub HTTPS URLs to SSH, use
+.BR "git config" .
+.PP
+.RS 4
 .EX
 git config \-\-global get.path ~/dev
+git config \-\-global url.ssh://git@github.com/.insteadOf \e
+    https://github.com/
 .EE
 .RE
-If neither
-.B GETPATH
-nor
-.B get.path
-is set, the default is
-.IR ~/src .
+.SH EXIT STATUS
+Exits 0 on success, including \fB\-h\fR, \fB\-\-version\fR,
+and a lone \fB\-v\fR.
+Any error exits 1 and prints a line beginning
+.B error:
+to standard error. A failed clone prints no destination path.
+Command-line usage errors also print usage information.
 .SH EXAMPLES
 .EX
-$ git get github.com/arbourd/git-get
-~/src/github.com/arbourd/git-get
-
-$ git get https://github.com/arbourd/git-get.git
-~/src/github.com/arbourd/git-get
-
-$ git get git@github.com:arbourd/git-get.git
-~/src/github.com/arbourd/git-get
-
+$ git get github.com/owner/repo
+$ git get https://github.com/owner/repo.git
+$ git get git@github.com:owner/repo.git
 $ GETPATH=~/corp git get github.com/org/repo
-~/corp/github.com/org/repo
+$ cd "$(git get github.com/owner/repo)"
+$ git get \-v github.com/owner/repo
 .EE
 .SH SEE ALSO
 .BR git (1),
-.BR git-clone (1)
+.BR git\-clone (1)
