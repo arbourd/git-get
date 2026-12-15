@@ -1,96 +1,82 @@
 # git-get
 
-`git get` clones repositories to your `GETPATH` in the same fashion as `go get`.
+`git get` clones repositories into folders organized by host and path.
 
 ## Installation
 
-Install with `brew`.
+Requires Git 2.0 or newer.
 
-```console
-$ brew install arbourd/tap/git-get
+Install with Homebrew.
+
+```sh
+brew install arbourd/tap/git-get
 ```
 
-Install with `go install`.
+Or install with Go.
 
-```console
-$ go install github.com/arbourd/git-get@latest
+```sh
+go install github.com/arbourd/git-get@latest
 ```
 
 ## Usage
 
-```console
-$ git get [options] <repository>
+### Clone a repository
+
+Clone a repository under `~/src` and print its local path.
+
+```sh
+git get github.com/arbourd/git-get
 ```
 
-Get a repository to the default `GETPATH` `~/src`
+The command prints `~/src/github.com/arbourd/git-get`.
 
-```console
-$ git get github.com/arbourd/git-get
-~/src/github.com/arbourd/git-get
+### Clone and enter a repository
 
-$ git get https://github.com/arbourd/git-get.git
-~/src/github.com/arbourd/git-get
-
-$ git get git@github.com:arbourd/git-get.git
-~/src/github.com/arbourd/git-get
+```sh
+cd "$(git get github.com/arbourd/git-get)"
 ```
 
-Set a custom `GETPATH` with `git config`.
+### Change the clone directory
 
-```console
-$ git config --global get.path "~/dev"
+Set a different base directory with Git configuration.
 
-$ git get github.com/arbourd/git-get
-~/dev/github.com/arbourd/git-get
+```sh
+git config --global get.path "~/dev"
 ```
 
-Set a custom `GETPATH` with the environmental variable `$GETPATH`.
+Set the `GETPATH` environment variable to override `get.path`.
 
-```console
-$ export GETPATH=~/dev
-
-$ git get github.com/arbourd/git-get
-~/dev/github.com/arbourd/git-get
-
-$ GETPATH=~/corp-dev git get github.com/arbourd/git-get
-~/corp-dev/github.com/arbourd/git-get
+```sh
+GETPATH=~/corp-dev git get github.com/arbourd/git-get
 ```
 
-The environmental variable takes precedence over the `get.path` Git config.
-
-Only the resulting path is printed to stdout, so it works with `cd`.
-
-```console
-$ cd "$(git get github.com/arbourd/git-get)"
-```
-
-### Options
-
-| Option              | Description                  |
-| ------------------- | ---------------------------- |
-| `-h`, `--help`      | Show usage                   |
-| `-v`, `--verbose`   | Show git commands and output |
-| `--version`         | Show the version             |
-| `--`                | End of options               |
-
-### SSH
+### Clone over SSH
 
 A repository without a protocol (`github.com/arbourd/git-get`) is cloned over HTTPS. To use SSH instead, redirect with [`insteadOf`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-urlltbasegtinsteadOf).
 
-```console
-$ git config --global url.ssh://git@github.com/.insteadOf https://github.com/
+```sh
+git config --global url.ssh://git@github.com/.insteadOf https://github.com/
 ```
 
-### Autocompletion
+### Set up shell completion
 
 Homebrew installs shell completions automatically. For other installs, copy or source the script for your shell from `completions/` in each [release](https://github.com/arbourd/git-get/releases).
 
-```console
-$ cp completions/git-get.fish ~/.config/fish/completions/   # fish
-$ source completions/git-get.bash                           # bash, add to ~/.bashrc
-$ cp completions/git-get.zsh "${fpath[1]}/_git_get"         # zsh
+```sh
+cp completions/git-get.fish ~/.config/fish/completions/   # fish
+source completions/git-get.bash                           # bash, add to ~/.bashrc
+cp completions/git-get.zsh "${fpath[1]}/_git_get"         # zsh
 ```
+
+## Documentation
+
+Run `git get -h` for usage. If you installed the man page, run `git get --help` to read it.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the code.
 
 ## Agent skill
 
-An [agent skill](skills/git-get/SKILL.md) is available for AI coding agents.
+See the [`git-get` agent skill](skills/git-get/SKILL.md).
+
+## License
+
+[MIT License](LICENSE)
