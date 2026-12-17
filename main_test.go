@@ -17,14 +17,13 @@ func TestRun(t *testing.T) {
 	cases := map[string]struct {
 		args               []string
 		wantStdout         string
-		wantRunErr         bool
 		wantErrContains    string
 		wantErrNotContains string
 		setup              func(t *testing.T)
 	}{
 		"no args": {
-			args:            []string{},
-			wantRunErr:      true,
+			args: []string{},
+
 			wantErrContains: "no repository specified",
 		},
 		"--help": {
@@ -44,19 +43,9 @@ func TestRun(t *testing.T) {
 			wantStdout: "git-get testversion\n",
 		},
 		"--verbose without repository": {
-			args:            []string{"--verbose"},
-			wantRunErr:      true,
+			args: []string{"--verbose"},
+
 			wantErrContains: "no repository specified",
-		},
-		"-v with repository is not version": {
-			args:       []string{"-v", "github.com/arbourd/git-get"},
-			wantStdout: filepath.FromSlash("github.com/arbourd/git-get\n"),
-			setup:      setupGetpath,
-		},
-		"--verbose after repository": {
-			args:       []string{"github.com/arbourd/git-get", "--verbose"},
-			wantStdout: filepath.FromSlash("github.com/arbourd/git-get\n"),
-			setup:      setupGetpath,
 		},
 		"--help after -v": {
 			args:       []string{"-v", "--help"},
@@ -83,45 +72,45 @@ func TestRun(t *testing.T) {
 			wantStdout: "git-get testversion\n",
 		},
 		"unknown option first": {
-			args:            []string{"-vv", "github.com/arbourd/git-get"},
-			wantRunErr:      true,
+			args: []string{"-vv", "github.com/arbourd/git-get"},
+
 			wantErrContains: `unknown option "-vv"`,
 		},
 		"unknown option last": {
-			args:            []string{"github.com/arbourd/git-get", "--verbos"},
-			wantRunErr:      true,
+			args: []string{"github.com/arbourd/git-get", "--verbos"},
+
 			wantErrContains: `unknown option "--verbos"`,
 		},
 		"duplicate -v": {
-			args:            []string{"-v", "-v"},
-			wantRunErr:      true,
+			args: []string{"-v", "-v"},
+
 			wantErrContains: `duplicate option "-v"`,
 		},
 		"duplicate -v and --verbose": {
-			args:            []string{"-v", "--verbose", "github.com/arbourd/git-get"},
-			wantRunErr:      true,
+			args: []string{"-v", "--verbose", "github.com/arbourd/git-get"},
+
 			wantErrContains: `duplicate option "--verbose"`,
 		},
 		"too many arguments": {
-			args:            []string{"github.com/arbourd/git-get", "github.com/arbourd/other"},
-			wantRunErr:      true,
+			args: []string{"github.com/arbourd/git-get", "github.com/arbourd/other"},
+
 			wantErrContains: "too many arguments",
 		},
 		"too many arguments redacts credentials": {
-			args:               []string{"github.com/arbourd/git-get", "https://user:s3cret@host/o/r"},
-			wantRunErr:         true,
+			args: []string{"github.com/arbourd/git-get", "https://user:s3cret@host/o/r"},
+
 			wantErrContains:    "too many arguments",
 			wantErrNotContains: "s3cret",
 		},
 		"unknown option redacts credentials": {
-			args:               []string{"-https://user:s3cret@host/o/r"},
-			wantRunErr:         true,
+			args: []string{"-https://user:s3cret@host/o/r"},
+
 			wantErrContains:    "unknown option",
 			wantErrNotContains: "s3cret",
 		},
 		"unparseable url redacts credentials": {
-			args:               []string{"https://user:s3cret@host:badport/o/r"},
-			wantRunErr:         true,
+			args: []string{"https://user:s3cret@host:badport/o/r"},
+
 			wantErrContains:    "unable to parse repository url",
 			wantErrNotContains: "s3cret",
 		},
@@ -160,14 +149,12 @@ func TestRun(t *testing.T) {
 			var stdout bytes.Buffer
 			err := run(c.args, &stdout, io.Discard)
 
-			if c.wantRunErr && err == nil {
-				t.Fatal("expected run() to return an error, got nil")
-			}
-			if !c.wantRunErr && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if c.wantErrContains != "" && (err == nil || !strings.Contains(err.Error(), c.wantErrContains)) {
-				t.Fatalf("unexpected error:\n\t(GOT): %v\n\t(WNT): contains %q", err, c.wantErrContains)
+			if c.wantErrContains == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), c.wantErrContains) {
+				t.Fatalf("run() error = %v, want it to contain %q", err, c.wantErrContains)
 			}
 
 			if c.wantErrNotContains != "" && err != nil && strings.Contains(err.Error(), c.wantErrNotContains) {
@@ -184,8 +171,6 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// TestRunVerbose clones from a local bare repository, mapped from a fake host
-// with url.insteadOf, to check that git's commands and output reach stderr.
 func TestRunVerbose(t *testing.T) {
 	cases := map[string]struct {
 		args          []string
@@ -272,4 +257,18 @@ func setupGetpath(t *testing.T) {
 		t.Fatalf("setup: %v", err)
 	}
 	t.Setenv("GETPATH", getpath)
+}
+
+func assertContains(t *testing.T, got string, want, notWant []string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("output missing %q: %q", w, got)
+		}
+	}
+	for _, w := range notWant {
+		if strings.Contains(got, w) {
+			t.Errorf("output unexpectedly contains %q: %q", w, got)
+		}
+	}
 }

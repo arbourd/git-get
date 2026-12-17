@@ -18,6 +18,16 @@ Or install with Go.
 go install github.com/arbourd/git-get@latest
 ```
 
+### Shell completions
+
+Homebrew installs shell completions automatically.
+The [release archives](https://github.com/arbourd/git-get/releases) include completion scripts in `completions/`.
+
+- Bash: Source `completions/git-get.bash` from `~/.bashrc`. Load Git's Bash completion first if you use `git get`.
+- Zsh: Source `completions/git-get.zsh` from `~/.zshrc` after `compinit`.
+- Fish: Copy `completions/git-get.fish` to `~/.config/fish/completions/`.
+- PowerShell: Dot-source `completions/git-get.ps1` from your profile.
+
 ## Usage
 
 ### Clone a repository
@@ -56,16 +66,6 @@ A repository without a protocol (`github.com/arbourd/git-get`) is cloned over HT
 
 ```sh
 git config --global url.ssh://git@github.com/.insteadOf https://github.com/
-```
-
-### Set up shell completion
-
-Homebrew installs shell completions automatically. For other installs, copy or source the script for your shell from `completions/` in each [release](https://github.com/arbourd/git-get/releases).
-
-```sh
-cp completions/git-get.fish ~/.config/fish/completions/   # fish
-source completions/git-get.bash                           # bash, add to ~/.bashrc
-cp completions/git-get.zsh "${fpath[1]}/_git_get"         # zsh
 ```
 
 ## Documentation

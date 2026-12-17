@@ -11,250 +11,179 @@ import (
 	"testing"
 )
 
+type completionCase struct {
+	name         string
+	line         string
+	commandIndex int
+	want         []string
+	notWant      []string
+	shell        string
+}
+
+var completionCases = []completionCase{
+	{
+		name: "repository",
+		line: "git-get github.com/arbourd/",
+		want: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name: "repository after -v",
+		line: "git-get -v github.com/arbourd/",
+		want: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name: "repository via git get after -v",
+		line: "git get -v github.com/arbourd/",
+		want: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name: "repository via git get after --verbose",
+		line: "git get --verbose github.com/arbourd/",
+		want: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:         "repository via git -C",
+		line:         "git -C . get github.com/arbourd/",
+		commandIndex: 3,
+		want:         []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:    "nothing after repository",
+		line:    "git-get github.com/arbourd/git-get github.com/arbourd/",
+		notWant: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:    "nothing after dash-prefixed repository",
+		line:    "git-get -- -repo github.com/arbourd/",
+		notWant: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:    "nothing after repository via git get",
+		line:    "git get github.com/arbourd/git-get github.com/arbourd/",
+		notWant: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:    "nothing after -v and repository via git get",
+		line:    "git get -v github.com/arbourd/git-get github.com/arbourd/",
+		notWant: []string{"github.com/arbourd/git-get"},
+	},
+	{
+		name:    "nothing after repository via git.exe",
+		line:    "git.exe get github.com/arbourd/git-get github.com/arbourd/",
+		notWant: []string{"github.com/arbourd/git-get"},
+		shell:   "pwsh",
+	},
+	{
+		name: "flags",
+		line: "git-get --v",
+		want: []string{"--verbose", "--version"},
+	},
+	{
+		name: "flags via git get",
+		line: "git get --v",
+		want: []string{"--verbose", "--version"},
+	},
+}
+
 func TestBashCompletion(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("bash completion not supported on Windows")
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not on PATH")
-	}
-
-	cases := map[string]struct {
-		words   string // COMP_WORDS contents
-		cword   int
-		want    []string
-		notWant []string
-	}{
-		"repository": {
-			words: `"git-get" "github.com/arbourd/"`,
-			cword: 1,
-			want:  []string{"github.com/arbourd/git-get"},
-		},
-		"repository after -v": {
-			words: `"git-get" "-v" "github.com/arbourd/"`,
-			cword: 2,
-			want:  []string{"github.com/arbourd/git-get"},
-		},
-		"repository after git get -v": {
-			words: `"git" "get" "--verbose" "github.com/arbourd/"`,
-			cword: 3,
-			want:  []string{"github.com/arbourd/git-get"},
-		},
-		"nothing after repository": {
-			words:   `"git-get" "github.com/arbourd/git-get" "github.com/arbourd/"`,
-			cword:   2,
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"flags": {
-			words: `"git-get" "--v"`,
-			cword: 1,
-			want:  []string{"--verbose", "--version"},
-		},
-	}
-
-	env := completionEnv(t)
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "bash", "-c", fmt.Sprintf(`source completions/git-get.bash
+	runCompletionCases(t, "bash", func(c completionCase) []string {
+		wrapper := ""
+		if c.commandIndex > 0 {
+			wrapper = fmt.Sprintf(`words=("${COMP_WORDS[@]}"); cword=$COMP_CWORD; __git_cmd_idx=%d`, c.commandIndex)
+		}
+		return []string{"-c", fmt.Sprintf(`source completions/git-get.bash
 COMP_WORDS=(%s)
 COMP_CWORD=%d
+%s
 _git_get
-printf '%%s\n' "${COMPREPLY[@]}"`, c.words, c.cword))
-			cmd.Env = env
-
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("bash: %v", err)
-			}
-			assertContains(t, string(out), c.want, c.notWant)
-		})
-	}
+printf '%%s\n' "${COMPREPLY[@]}"`, c.line, len(strings.Fields(c.line))-1, wrapper)}
+	})
 }
 
 func TestFishCompletion(t *testing.T) {
-	if _, err := exec.LookPath("fish"); err != nil {
-		t.Skip("fish not on PATH")
-	}
-
-	cases := map[string]struct {
-		line    string
-		want    []string
-		notWant []string
-	}{
-		"repository": {
-			line: "git-get github.com/arbourd/",
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"repository after -v": {
-			line: "git-get -v github.com/arbourd/",
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"nothing after repository": {
-			line:    "git-get github.com/arbourd/git-get github.com/arbourd/",
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"flags": {
-			line: "git-get --v",
-			want: []string{"--verbose", "--version"},
-		},
-		"flags via git get": {
-			line: "git get --v",
-			want: []string{"--verbose", "--version"},
-		},
-	}
-
-	env := completionEnv(t)
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "fish", "-c", fmt.Sprintf(`source completions/git-get.fish
-complete --do-complete %q`, c.line))
-			cmd.Env = env
-
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("fish: %v", err)
-			}
-			assertContains(t, string(out), c.want, c.notWant)
-		})
-	}
+	runCompletionCases(t, "fish", func(c completionCase) []string {
+		return []string{"--no-config", "-c", fmt.Sprintf(`set -p fish_complete_path "$PWD/completions"
+complete --do-complete %q`, c.line)}
+	})
 }
 
 func TestZshCompletion(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("zsh completion not supported on Windows")
-	}
-	if _, err := exec.LookPath("zsh"); err != nil {
-		t.Skip("zsh not on PATH")
-	}
-
-	// Under git's zsh wrapper (wrapper=true) CURRENT is one lower than the real index while
-	// words is unshifted, and cword (the real index - 1) is set; natively cword is unset.
-	cases := map[string]struct {
-		words   string
-		current int
-		wrapper bool
-		want    []string
-		notWant []string
-	}{
-		"native repository": {
-			words: `git-get github.com/arbourd/`, current: 2,
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"native nothing after repository": {
-			words: `git-get github.com/arbourd/git-get github.com/arbourd/`, current: 3,
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"wrapper repository after -v": {
-			words: `git get -v github.com/arbourd/`, current: 3, wrapper: true,
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"wrapper nothing after repository": {
-			words: `git get github.com/arbourd/git-get github.com/arbourd/`, current: 3, wrapper: true,
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"wrapper nothing after -v repository": {
-			words: `git get -v github.com/arbourd/git-get github.com/arbourd/`, current: 4, wrapper: true,
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"wrapper flags": {
-			words: `git get --v`, current: 2, wrapper: true,
-			want: []string{"--verbose", "--version"},
-		},
-	}
-
-	env := completionEnv(t)
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			wrapper := ""
-			if c.wrapper {
-				wrapper = fmt.Sprintf("cword=%d", c.current)
+	runCompletionCases(t, "zsh", func(c completionCase) []string {
+		current := len(strings.Fields(c.line))
+		wrapper := ""
+		if strings.HasPrefix(c.line, "git ") {
+			// Git's wrapper sets CURRENT and cword one below the index in words.
+			current--
+			wrapper = fmt.Sprintf("cword=%d", current)
+			if c.commandIndex > 0 {
+				wrapper += fmt.Sprintf("; __git_cmd_idx=%d", c.commandIndex)
 			}
-			// The current word is the last one; compadd is stubbed to print what would be offered.
-			cmd := exec.CommandContext(t.Context(), "zsh", "-c", fmt.Sprintf(`source completions/git-get.zsh
+		}
+		return []string{"-c", fmt.Sprintf(`source completions/git-get.zsh
 compadd() { local a; for a in "$@"; do [[ -n $a && $a != -S && $a != -- ]] && print -r -- $a; done }
 words=(%s)
 CURRENT=%d
 cur=${words[-1]}
 %s
-_git_get`, c.words, c.current, wrapper))
-			cmd.Env = env
-
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("zsh: %v", err)
-			}
-			assertContains(t, string(out), c.want, c.notWant)
-		})
-	}
+_git_get`, c.line, current, wrapper)}
+	})
 }
 
 func TestPowerShellCompletion(t *testing.T) {
-	if _, err := exec.LookPath("pwsh"); err != nil {
-		t.Skip("pwsh not on PATH")
-	}
+	runCompletionCases(t, "pwsh", func(c completionCase) []string {
+		return []string{"-NoProfile", "-Command", fmt.Sprintf(`. ./completions/git-get.ps1
+$line = '%s'
+(TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches | ForEach-Object { $_.CompletionText }`, c.line)}
+	})
+}
 
-	cases := map[string]struct {
-		line    string
-		want    []string
-		notWant []string
-	}{
-		"repository": {
-			line: "git-get github.com/arbourd/",
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"repository after -v": {
-			line: "git-get -v github.com/arbourd/",
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"nothing after repository": {
-			line:    "git-get github.com/arbourd/git-get github.com/arbourd/",
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"flags": {
-			line: "git-get --v",
-			want: []string{"--verbose", "--version"},
-		},
-		"repository via git get": {
-			line: "git get -v github.com/arbourd/",
-			want: []string{"github.com/arbourd/git-get"},
-		},
-		"nothing after repository via git get": {
-			line:    "git get github.com/arbourd/git-get github.com/arbourd/",
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
-		"nothing after repository via git.exe": {
-			line:    "git.exe get github.com/arbourd/git-get github.com/arbourd/",
-			notWant: []string{"github.com/arbourd/git-get"},
-		},
+func runCompletionCases(t *testing.T, shell string, shellArgs func(completionCase) []string) {
+	t.Helper()
+	if runtime.GOOS == "windows" && shell != "pwsh" {
+		t.Skip("the Windows completion suite covers PowerShell")
 	}
+	requireCompletionShell(t, shell)
 
 	env := completionEnv(t)
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "pwsh", "-NoProfile", "-Command", fmt.Sprintf(`. ./completions/git-get.ps1
-$line = %s
-(TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches | ForEach-Object { $_.CompletionText }`, "'"+c.line+"'"))
+	for _, c := range completionCases {
+		if c.shell != "" && c.shell != shell {
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), shell, shellArgs(c)...)
 			cmd.Env = env
 
 			out, err := cmd.Output()
 			if err != nil {
-				t.Fatalf("pwsh: %v", err)
+				t.Fatalf("%s: %v", shell, err)
 			}
-			assertContains(t, string(out), c.want, c.notWant)
+			assertCompletionCandidates(t, string(out), c.want, c.notWant)
 		})
 	}
 }
 
-func assertContains(t *testing.T, got string, want, notWant []string) {
+func requireCompletionShell(t *testing.T, shell string) {
 	t.Helper()
-	for _, w := range want {
-		if !strings.Contains(got, w) {
-			t.Errorf("output missing %q: %q", w, got)
+	if _, err := exec.LookPath(shell); err != nil {
+		t.Fatalf("completion tests require %s: %v", shell, err)
+	}
+}
+
+func assertCompletionCandidates(t *testing.T, output string, want, reject []string) {
+	t.Helper()
+	candidates := make(map[string]bool)
+	for line := range strings.Lines(output) {
+		candidate, _, _ := strings.Cut(line, "\t")
+		candidates[strings.TrimSpace(candidate)] = true
+	}
+	for _, candidate := range want {
+		if !candidates[candidate] {
+			t.Errorf("missing candidate %q in %q", candidate, output)
 		}
 	}
-	for _, w := range notWant {
-		if strings.Contains(got, w) {
-			t.Errorf("output unexpectedly contains %q: %q", w, got)
+	for _, candidate := range reject {
+		if candidates[candidate] {
+			t.Errorf("unexpected candidate %q in %q", candidate, output)
 		}
 	}
 }
@@ -285,7 +214,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// completionEnv sets up a git config fixture, the binary on PATH and a seeded GETPATH.
 func completionEnv(t *testing.T) []string {
 	t.Helper()
 	gitConfigGlobalFixture(t)
@@ -293,26 +221,8 @@ func completionEnv(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	getpath := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(getpath, "github.com", "arbourd", "git-get", ".git"), 0755); err != nil {
-		t.Fatalf("setup: %v", err)
-	}
-
-	pathSep := ":"
-	if runtime.GOOS == "windows" {
-		pathSep = ";"
-	}
-
-	env := make([]string, 0, len(os.Environ())+3)
-	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "PATH=") && !strings.HasPrefix(e, "GETPATH=") && !strings.HasPrefix(e, "HOME=") {
-			env = append(env, e)
-		}
-	}
-
-	return append(env,
-		"PATH="+filepath.Dir(bin)+pathSep+os.Getenv("PATH"),
-		"GETPATH="+getpath,
-		"HOME="+t.TempDir(),
-	)
+	setupGetpath(t)
+	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("HOME", t.TempDir())
+	return os.Environ()
 }

@@ -27,7 +27,7 @@ func TestAbsolutePath(t *testing.T) {
 	defaultGetpath := filepath.Join(home, "src")
 	configGetpath := t.TempDir()
 	envGetpath := t.TempDir()
-	gitConfigGlobalFixture(t)
+	t.Setenv("TEST_GETPATH", "~/src")
 
 	homeVar := "$HOME"
 	if runtime.GOOS == "windows" {
@@ -65,6 +65,10 @@ func TestAbsolutePath(t *testing.T) {
 			envGetpath:       envGetpath,
 			expectedPath:     envGetpath,
 		},
+		"tilde introduced by env var expansion": {
+			envGetpath:   "$TEST_GETPATH",
+			expectedPath: defaultGetpath,
+		},
 		"relative GETPATH": {
 			envGetpath: "../test",
 			wantErr:    true,
@@ -77,7 +81,13 @@ func TestAbsolutePath(t *testing.T) {
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			setupEnv(t, c.gitConfigGetpath, c.envGetpath)
+			gitConfigGlobalFixture(t)
+			t.Setenv("GETPATH", c.envGetpath)
+			if c.gitConfigGetpath != "" {
+				if _, err := git.Config(config.Global, config.Entry(GitConfigKey, c.gitConfigGetpath)); err != nil {
+					t.Fatalf("unable to set git config: %v", err)
+				}
+			}
 
 			path, err := AbsolutePath()
 			if err != nil && !c.wantErr {
@@ -89,19 +99,6 @@ func TestAbsolutePath(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("tilde introduced by env var expansion", func(t *testing.T) {
-		t.Setenv("TEST_GETPATH", "~/src")
-		setupEnv(t, "", "$TEST_GETPATH")
-
-		path, err := AbsolutePath()
-		if err != nil {
-			t.Fatalf("unexpected error:\n\t(GOT): %#v\n\t(WNT): nil", err)
-		}
-		if path != defaultGetpath {
-			t.Fatalf("unexpected path:\n\t(GOT): %#v\n\t(WNT): %#v", path, defaultGetpath)
-		}
-	})
 }
 
 func TestShortPath(t *testing.T) {
@@ -264,39 +261,17 @@ func TestDirectory(t *testing.T) {
 			},
 			want: "example.com/..cache/repo",
 		},
-	}
-
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			dir, err := Directory(c.url)
-			if err != nil {
-				t.Fatalf("unexpected error:\n\t(GOT): %#v\n\t(WNT): nil", err)
-			}
-			if want := filepath.Clean(c.want); dir != want {
-				t.Fatalf("unexpected directory string:\n\t(GOT): %#v\n\t(WNT): %#v", dir, want)
-			}
-		})
-	}
-}
-
-// TestDirectoryNeverEscapes checks that traversal input can't escape GETPATH. Directory
-// neutralizes these inputs rather than rejecting them, so each case pins the resulting path.
-func TestDirectoryNeverEscapes(t *testing.T) {
-	cases := map[string]struct {
-		url  *url.URL
-		want string
-	}{
 		"traversal via path": {
 			url:  &url.URL{Scheme: "https", Host: "example.com", Path: "../../../etc/passwd"},
-			want: filepath.FromSlash("etc/passwd"),
+			want: "etc/passwd",
 		},
 		"traversal via host": {
 			url:  &url.URL{Scheme: "ssh", Host: "..", Path: "/../../etc/passwd"},
-			want: filepath.FromSlash("etc/passwd"),
+			want: "etc/passwd",
 		},
 		"traversal split across host and path": {
 			url:  &url.URL{Scheme: "https", Host: "evil.com/../../etc", Path: "passwd"},
-			want: filepath.FromSlash("etc/passwd"),
+			want: "etc/passwd",
 		},
 		"empty host and path": {
 			url:  &url.URL{Scheme: "https", Host: "", Path: ""},
@@ -313,8 +288,8 @@ func TestDirectoryNeverEscapes(t *testing.T) {
 			if !filepath.IsLocal(dir) {
 				t.Fatalf("Directory(%+v) returned non-local directory %q", c.url, dir)
 			}
-			if dir != c.want {
-				t.Fatalf("unexpected directory:\n\t(GOT): %q\n\t(WNT): %q", dir, c.want)
+			if want := filepath.FromSlash(c.want); dir != want {
+				t.Fatalf("Directory(%+v) = %q, want %q", c.url, dir, want)
 			}
 		})
 	}
@@ -326,13 +301,12 @@ func TestClone(t *testing.T) {
 	}
 	t.Setenv("GIT_TERMINAL_PROMPT", "0")
 	if os.Getenv("CI") != "" {
-		// CI has no SSH auth, and `git clone` ignores the repo-local rewrite the workflow sets.
+		// Pass the SSH rewrite to Git because CI has no SSH credentials.
 		t.Setenv("GIT_CONFIG_COUNT", "1")
 		t.Setenv("GIT_CONFIG_KEY_0", "url.https://github.com/.insteadOf")
 		t.Setenv("GIT_CONFIG_VALUE_0", "ssh://git@github.com/")
 	}
 
-	// each case clones into its own temp dir so cases cannot short-circuit one another
 	cases := map[string]struct {
 		url     *url.URL
 		subdir  string
@@ -494,7 +468,6 @@ func TestCloneOffline(t *testing.T) {
 				}
 			}
 
-			// ls-remote must fail before any directory is created
 			if c.wantNoParent {
 				if _, err := os.Stat(filepath.Dir(target)); !errors.Is(err, fs.ErrNotExist) {
 					t.Fatalf("parent directory created before ls-remote succeeded: %v", err)
@@ -504,9 +477,6 @@ func TestCloneOffline(t *testing.T) {
 	}
 }
 
-// setupExampleRemote mirrors the fixture in TestRunVerbose (main_test.go); keep them in sync.
-// It points https://example.test/ at a local directory through the
-// global git config, creating a bare repository at repo inside it if bare is set.
 func setupExampleRemote(t *testing.T, bare bool, repo string) {
 	t.Helper()
 	gitConfigGlobalFixture(t)
@@ -585,7 +555,6 @@ func TestVerboseOption(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			// the real command must still receive the unredacted URL
 			if len(gotArgs) < 2 || gotArgs[1] != c.url.String() {
 				t.Fatalf("executor received unexpected args: %#v", gotArgs)
 			}
@@ -605,22 +574,6 @@ func gitConfigGlobalFixture(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", gitconfig)
 }
 
-// setupEnv unsets both global Git config and environmental GETPATHs, before setting them
-// again if provided to ensure that the test environement is clean.
-func setupEnv(t *testing.T, gitConfigGetpath, envGetpath string) {
-	t.Helper()
-	t.Setenv("GETPATH", envGetpath)
-
-	_, _ = git.Config(config.Global, config.Unset(GitConfigKey, ""))
-	if gitConfigGetpath != "" {
-		if _, err := git.Config(config.Global, config.Entry(GitConfigKey, gitConfigGetpath)); err != nil {
-			t.Fatalf("unable to set git config: %s", err)
-		}
-	}
-}
-
-// TestCloneVerboseNoCredentialLeak runs the real git against an unreachable
-// host to check that neither git's own output nor our log echoes credentials.
 func TestCloneVerboseNoCredentialLeak(t *testing.T) {
 	cases := map[string]struct {
 		url     *url.URL
