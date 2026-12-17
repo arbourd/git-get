@@ -48,20 +48,21 @@ func Complete(prefix string) ([]string, error) {
 		relLower := strings.ToLower(rel)
 		relDepth := strings.Count(rel, "/")
 
-		if relDepth == prefixDepth {
-			if strings.HasPrefix(relLower, prefix) {
-				if !isGitRepository(path) {
-					rel += "/"
-				}
-				matches = append(matches, rel)
+		if relDepth != prefixDepth {
+			if relLower == prefix || strings.HasPrefix(prefix, relLower+"/") {
+				return nil
 			}
 			return fs.SkipDir
 		}
 
-		if relLower != prefix && !strings.HasPrefix(prefix, relLower+"/") {
+		if !strings.HasPrefix(relLower, prefix) {
 			return fs.SkipDir
 		}
-		return nil
+		if !isGitRepository(path) {
+			rel += "/"
+		}
+		matches = append(matches, rel)
+		return fs.SkipDir
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
