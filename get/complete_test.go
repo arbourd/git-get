@@ -12,6 +12,7 @@ func TestComplete(t *testing.T) {
 
 	getpath := t.TempDir()
 	repos := []string{
+		".hidden/user/repo",
 		"github.com/arbourd/git-get",
 		"github.com/torvalds/linux",
 		"gitlab.com/gitlab-org/dev-subdepartment/ai-dev-promptcollection",
@@ -28,7 +29,7 @@ func TestComplete(t *testing.T) {
 		prefix string
 		want   []string
 	}{
-		"empty prefix returns hosts": {
+		"empty prefix returns visible hosts": {
 			prefix: "",
 			want:   []string{"github.com/", "gitlab.com/"},
 		},
@@ -81,25 +82,6 @@ func TestComplete(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("hidden directories are skipped", func(t *testing.T) {
-		hiddenpath := t.TempDir()
-		for _, r := range []string{".hidden/user/repo", "visible/user/repo"} {
-			dir := filepath.Join(hiddenpath, filepath.FromSlash(r))
-			if err := os.MkdirAll(filepath.Join(dir, ".git"), 0755); err != nil {
-				t.Fatalf("setup: %v", err)
-			}
-		}
-		t.Setenv("GETPATH", hiddenpath)
-
-		got, err := Complete("")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if !slices.Equal(got, []string{"visible/"}) {
-			t.Fatalf("unexpected completions:\n\t(GOT): %v\n\t(WNT): [visible/]", got)
-		}
-	})
 
 	t.Run("non-existent GETPATH returns empty", func(t *testing.T) {
 		t.Setenv("GETPATH", filepath.Join(t.TempDir(), "nonexistent"))

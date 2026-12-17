@@ -1,31 +1,63 @@
-# $skip is the number of leading elements before git-get's own arguments (1 for git-get, 2 for git get).
-$gitGetCompleter = {
-    param($wordToComplete, $commandAst, $cursorPosition, $skip = 1)
-    $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
-
-    if ($wordToComplete -like '-*') {
-        '-h', '--help', '-v', '--verbose', '--version' | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
-            [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterName', $_)
+if (-not (Get-Variable -Name GitExtensionArgumentCompleters -Scope Global -ErrorAction SilentlyContinue)) {
+    $global:GitExtensionArgumentCompleters = @{}
+}
+$global:GitExtensionArgumentCompleters['git-get'] = {
+    param([string]$prefix, [string[]]$arguments)
+    $positional = $false
+    $repository = $false
+    foreach ($argument in $arguments) {
+        if (-not $positional -and $argument -ceq '--') {
+            $positional = $true
+        } elseif ($positional -or -not $argument.StartsWith('-')) {
+            $repository = $true
         }
-        return
     }
-
-    # Skip the command itself and the word being completed;
-    # only the repository is completed, so stop once one is already given.
-    $given = @($elements | Select-Object -Skip $skip)
-    if ($wordToComplete -ne '') { $given = @($given | Select-Object -SkipLast 1) }
-    if (@($given | Where-Object { $_ -notlike '-*' }).Count -gt 0) { return }
-
-    git-get --complete "$wordToComplete" 2>$null | ForEach-Object {
-        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    if (-not $positional -and $prefix.StartsWith('-')) {
+        foreach ($name in '-h', '--help', '-v', '--verbose', '--version') {
+            if ($name.StartsWith($prefix, [StringComparison]::Ordinal)) { $name }
+        }
+    } elseif (-not $repository) {
+        git-get --complete "$prefix" 2>$null
     }
 }
 
-Register-ArgumentCompleter -Native -CommandName git-get -ScriptBlock $gitGetCompleter
-
-Register-ArgumentCompleter -Native -CommandName git -ScriptBlock {
+# PowerShell supports one completer per command. Route Git's subcommands through
+# the same table so sourcing one extension does not replace another.
+$gitExtensionCompleter = {
     param($wordToComplete, $commandAst, $cursorPosition)
-    if ($commandAst.CommandElements.Count -ge 2 -and $commandAst.CommandElements[1].Extent.Text -eq 'get') {
-        & $gitGetCompleter $wordToComplete $commandAst $cursorPosition 2
+    $command = [IO.Path]::GetFileNameWithoutExtension($commandAst.GetCommandName())
+    $arguments = @($commandAst.CommandElements | Select-Object -Skip 1 | Where-Object {
+        $_.Extent.EndOffset -lt $cursorPosition
+    } | ForEach-Object {
+        if ($_ -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+            $_.Value
+        } else {
+            $_.Extent.Text
+        }
+    })
+
+    $start = 0
+    $directories = @()
+    if ($command -eq 'git') {
+        for (; $start -lt $arguments.Count; $start++) {
+            $argument = $arguments[$start]
+            if ($argument -cin @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env')) {
+                $start++
+                if ($argument -ceq '-C' -and $start -lt $arguments.Count) {
+                    $directories += $arguments[$start]
+                }
+            } elseif (-not $argument.StartsWith('-')) {
+                $command = "git-$argument"
+                $start++
+                break
+            }
+        }
+    }
+
+    $complete = $global:GitExtensionArgumentCompleters[$command]
+    if ($complete) {
+        & $complete $wordToComplete @($arguments | Select-Object -Skip $start) $directories
     }
 }
+
+Register-ArgumentCompleter -Native -CommandName git-get, git-get.exe, git, git.exe -ScriptBlock $gitExtensionCompleter

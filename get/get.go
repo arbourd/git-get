@@ -19,17 +19,15 @@ import (
 )
 
 const (
-	// defaultGetpath is the default GETPATH used when none is specified
 	defaultGetpath = defaultPrefix + "/src"
 	defaultPrefix  = "~"
 
-	// defaultScheme is the scheme used when a URL is provided without one
 	defaultScheme = "https"
 
-	// GitConfigKey is the key that is used to store GETPATH information in the global Git config
+	// GitConfigKey sets the clone root in the global Git configuration.
 	GitConfigKey = "get.path"
 
-	// EnvKey is the name of the environmental variable that is used to store GETPATH information
+	// EnvKey names the environment variable for the clone root.
 	EnvKey = "GETPATH"
 )
 
@@ -60,7 +58,7 @@ func AbsolutePath() (string, error) {
 	return p, nil
 }
 
-// ShortPath returns a shortened version of the given path
+// ShortPath replaces the home directory prefix with ~.
 func ShortPath(path string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -80,13 +78,9 @@ func ShortPath(path string) string {
 
 var scpSyntaxRe = regexp.MustCompile(`^(\w[\w.+~-]*)@([\w.-]+):(.*)$`)
 
-// ParseURL parses and returns a URL from the remote string provided
+// ParseURL accepts URLs and SCP-style Git remotes.
 func ParseURL(remote string) (*url.URL, error) {
-	// Parse and return URL if valid SCP
 	if m := scpSyntaxRe.FindStringSubmatch(remote); m != nil {
-		// Match SCP-like syntax and convert it to a URL.
-		// Eg, "git@github.com:user/repo" becomes
-		// "ssh://git@github.com/user/repo".
 		return &url.URL{
 			Scheme: "ssh",
 			User:   url.User(m[1]),
@@ -121,9 +115,7 @@ func ParseURL(remote string) (*url.URL, error) {
 	return u, nil
 }
 
-// Directory parses the directory where the cloned repository will be downloaded from the URL.
-// The returned directory is always local (never escapes upward via ".."), so any GETPATH it is
-// joined to remains safely contained.
+// Directory maps a remote URL to a relative path within GETPATH.
 func Directory(u *url.URL) (string, error) {
 	dir, err := url.JoinPath(u.Hostname(), u.Path)
 	if err != nil {
