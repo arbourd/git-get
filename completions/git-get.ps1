@@ -46,11 +46,13 @@ $gitExtensionCompleter = {
                 if ($argument -ceq '-C' -and $start -lt $arguments.Count) {
                     $directories += $arguments[$start]
                 }
-            } elseif (-not $argument.StartsWith('-')) {
-                $command = "git-$argument"
-                $start++
-                break
+                continue
             }
+            if ($argument.StartsWith('-')) { continue }
+
+            $command = "git-$argument"
+            $start++
+            break
         }
     }
 

@@ -1,13 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestShellCompletion(t *testing.T) {
@@ -15,11 +17,13 @@ func TestShellCompletion(t *testing.T) {
 	const repository = prefix + "git-get"
 	cases := []struct {
 		name, line, shell string
-		commandIndex      int
 		want, reject      []string
 	}{
+		{name: "host", line: "git-get githu", want: []string{"github.com/"}},
+		{name: "host via git get", line: "git get githu", want: []string{"github.com/"}},
+		{name: "owner via git get", line: "git get github.com/arb", want: []string{prefix}},
 		{name: "repository", line: "git-get " + prefix, want: []string{repository}},
-		{name: "repository via git -C", line: "git -C . get " + prefix, commandIndex: 3, want: []string{repository}},
+		{name: "repository via git -C", line: "git -C . get " + prefix, want: []string{repository}},
 		{name: "nothing after dash-prefixed repository", line: "git-get -- -repo " + prefix, reject: []string{repository}},
 		{name: "repository after -v", line: "git-get -v " + prefix, want: []string{repository}},
 		{name: "nothing after repository", line: "git-get " + repository + " " + prefix, reject: []string{repository}},
@@ -32,7 +36,7 @@ func TestShellCompletion(t *testing.T) {
 		{name: "nothing after repository via git.exe", line: "git.exe get " + repository + " " + prefix, shell: "pwsh", reject: []string{repository}},
 	}
 
-	completionEnv(t)
+	zshSetup := completionEnv(t)
 
 	shells := []string{"bash", "fish", "zsh", "pwsh"}
 	if runtime.GOOS == "windows" {
@@ -48,7 +52,7 @@ func TestShellCompletion(t *testing.T) {
 					continue
 				}
 				t.Run(tc.name, func(t *testing.T) {
-					got := shellCompletion(t, shell, tc.line, tc.commandIndex)
+					got := shellCompletion(t, shell, tc.line, zshSetup)
 					for _, candidate := range tc.want {
 						if !got[candidate] {
 							t.Errorf("missing %q in %v", candidate, got)
@@ -65,7 +69,7 @@ func TestShellCompletion(t *testing.T) {
 	}
 }
 
-func completionEnv(t *testing.T) {
+func completionEnv(t *testing.T) string {
 	t.Helper()
 	gitConfigGlobalFixture(t)
 	binDir := t.TempDir()
@@ -78,33 +82,50 @@ func completionEnv(t *testing.T) {
 	}
 	setupGetpath(t)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ZDOTDIR", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
+	setup := filepath.Join(home, "zsh-setup")
+	if err := os.WriteFile(setup, []byte(zshCompletionSetup), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return setup
 }
 
-func shellCompletion(t *testing.T, shell, line string, commandIndex int) map[string]bool {
+func shellCompletion(t *testing.T, shell, line, zshSetup string) map[string]bool {
 	t.Helper()
 	args := map[string][]string{
 		"bash": {"--noprofile", "--norc", "-c", bashCompletion, "bash"},
 		"fish": {"--no-config", "-c", fishCompletion},
-		"zsh":  {"-dfc", zshCompletion, "zsh"},
+		"zsh":  {"-dfc", zshCompletion},
 		"pwsh": {"-NoProfile", "-NonInteractive", "-Command", powerShellCompletion},
 	}
 	shellArgs := args[shell]
-	if shell == "bash" || shell == "zsh" {
+	if shell == "bash" {
 		shellArgs = append(shellArgs, strings.Fields(line)...)
 	}
-	cmd := exec.CommandContext(t.Context(), shell, shellArgs...)
-	cmd.Env = append(cmd.Environ(), "COMPLETION_LINE="+line, "BASH_ENV=", "COMPLETION_COMMAND_INDEX="+strconv.Itoa(commandIndex))
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, shell, shellArgs...)
+	cmd.Env = append(cmd.Environ(),
+		"COMPLETION_LINE="+line, "BASH_ENV=", "TERM=dumb",
+		"COMPLETION_SCRIPT=completions/git-get.zsh",
+		"COMPLETION_SETUP="+zshSetup,
+		"COMPLETION_OUTPUT="+filepath.Join(t.TempDir(), "zsh-candidates"),
+	)
 	out, err := cmd.Output()
 	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			t.Fatalf("%s: %v\n%s", shell, err, exit.Stderr)
 		}
 		t.Fatalf("%s: %v", shell, err)
 	}
 
 	candidates := make(map[string]bool)
-	for _, outputLine := range strings.Split(string(out), "\n") {
+	for outputLine := range strings.Lines(string(out)) {
 		candidate, _, _ := strings.Cut(strings.TrimSpace(outputLine), "\t")
 		if candidate != "" {
 			candidates[candidate] = true
@@ -116,10 +137,13 @@ func shellCompletion(t *testing.T, shell, line string, commandIndex int) map[str
 const bashCompletion = `source completions/git-get.bash || exit
 COMP_WORDS=("$@")
 COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
-if (( COMPLETION_COMMAND_INDEX > 0 )); then
+if [[ ${COMP_WORDS[0]} == git ]]; then
     words=("${COMP_WORDS[@]}")
     cword=$COMP_CWORD
-    __git_cmd_idx=$COMPLETION_COMMAND_INDEX
+    __git_cmd_idx=1
+    if [[ ${words[1]} == -C ]]; then
+        __git_cmd_idx=3
+    fi
 fi
 _git_get
 printf '%s\n' "${COMPREPLY[@]}"`
@@ -127,27 +151,55 @@ printf '%s\n' "${COMPREPLY[@]}"`
 const fishCompletion = `source completions/git-get.fish
 complete --do-complete "$COMPLETION_LINE"`
 
-// Git's Zsh wrapper decrements CURRENT without shifting words and sets cword.
-const zshCompletion = `source completions/git-get.zsh || exit
+// Use the same completion widgets as an interactive Zsh session.
+const zshCompletion = `zmodload zsh/zpty
+zpty -b completion zsh -df
+zpty -w completion 'source "$COMPLETION_SETUP"'
+for marker in __completion_ready__ __completion_done__; do
+    for (( attempt=0; attempt<250; attempt++ )); do
+        if [[ -f $COMPLETION_OUTPUT && $(< "$COMPLETION_OUTPUT") == *$marker* ]]; then
+            break
+        fi
+        while zpty -r completion ignored; do :; done
+        sleep .02
+    done
+    (( attempt<250 )) || exit 1
+    if [[ $marker == __completion_ready__ ]]; then
+        zpty -w -n completion $'\x18'
+    fi
+done
+while IFS= read -r candidate; do
+    [[ $candidate == __completion_* ]] || print -r -- "$candidate"
+done < "$COMPLETION_OUTPUT"`
+
+const zshCompletionSetup = `
+autoload -Uz compinit
+# Ignore insecure completion paths so compinit cannot prompt in CI.
+compinit -D -i
+source "$COMPLETION_SCRIPT"
 compadd() {
-    while (( $# )) && [[ $1 != -- ]]; do shift; done
-    if (( $# > 1 )); then
-        shift
-        print -rl -- "$@"
+    local -a matches
+    if (( ${argv[(I)-[AOD]]} )); then
+        builtin compadd "$@"
+    else
+        builtin compadd -A matches "$@"
+        if (( ${#matches} )); then
+            print -rl -- "${matches[@]}" >> "$COMPLETION_OUTPUT"
+        fi
+        builtin compadd "$@"
     fi
 }
-words=("$@")
-CURRENT=${#words[@]}
-cur=${words[-1]}
-unset cword
-if [[ ${words[1]} == git ]]; then
-    (( CURRENT-- ))
-    cword=$CURRENT
-    if (( COMPLETION_COMMAND_INDEX > 0 )); then
-        __git_cmd_idx=$COMPLETION_COMMAND_INDEX
-    fi
-fi
-_git_get`
+completion_probe() {
+    BUFFER=$COMPLETION_LINE
+    CURSOR=${#BUFFER}
+    zle list-choices
+    print -r -- __completion_done__ >> "$COMPLETION_OUTPUT"
+    BUFFER=
+}
+zle -N completion_probe
+bindkey "^X" completion_probe
+print -r -- __completion_ready__ >> "$COMPLETION_OUTPUT"
+`
 
 const powerShellCompletion = `$ErrorActionPreference = 'Stop'
 . ./completions/git-get.ps1
