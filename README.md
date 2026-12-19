@@ -23,10 +23,9 @@ go install github.com/arbourd/git-get@latest
 Homebrew installs shell completions automatically.
 The [release archives](https://github.com/arbourd/git-get/releases) include completion scripts in `completions/`.
 
-- Bash: Source `completions/git-get.bash` from `~/.bashrc`. Load Git's Bash completion first if you use `git get`.
+- Bash (4+): Source `completions/git-get.bash` from `~/.bashrc`. Load Git's Bash completion first if you use `git get`.
 - Zsh: Source `completions/git-get.zsh` from `~/.zshrc` after `compinit`.
 - Fish: Copy `completions/git-get.fish` to `~/.config/fish/completions/`.
-- PowerShell: Dot-source `completions/git-get.ps1` from your profile. Load any other Git completer first.
 
 ## Usage
 

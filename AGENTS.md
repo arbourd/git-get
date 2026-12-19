@@ -14,7 +14,7 @@
 - If network tests cannot run, use `go test -race -short ./...` and report that you skipped them. Guard network tests with `testing.Short()`. The `clone ssh github` case needs local GitHub SSH access because CI rewrites SSH to HTTPS.
 - For manual clone tests, set `GETPATH` to a temporary directory so clones stay out of your normal clone root.
 - For offline clone tests, use a temporary bare remote and a Git URL rewrite. See `TestRunVerbose` in [main_test.go](main_test.go).
-- Test completion changes through the built binary and shell scripts. Use `completionEnv` to isolate the clone root and home directory. On Linux and macOS, install Bash, Fish, Zsh, and PowerShell before you run the completion tests. On Windows, install PowerShell.
+- Test completion changes through the built binary and shell scripts. Use `completionEnv` to isolate the clone root and home directory. Install Bash, Fish, and Zsh before you run the completion tests. The tests skip on Windows.
 
 ## Update CLI documentation
 
