@@ -81,26 +81,25 @@ _git_get() {
     fi
     (( repository )) && return
 
-    local REPLY REPLY_QUOTE REPLY_RETAINED quoted=0 directory=0
+    local REPLY REPLY_QUOTE REPLY_RETAINED last=""
     _git_get_unquote "$cur"
     cur=$REPLY
-    [[ -n $REPLY_QUOTE ]] && quoted=1
 
     # Both registrations use nospace. Add a space only for a full repository.
     while IFS= read -r candidate; do
-        directory=0
-        [[ $candidate == */ ]] && directory=1
-        if (( !quoted )); then
-            printf -v candidate '%q' "$candidate"
-            (( directory )) || candidate="$candidate "
-        else
+        last=$candidate
+        if [[ -n $REPLY_QUOTE ]]; then
             candidate=${candidate#"$REPLY_RETAINED"}
+        elif [[ $candidate == */ ]]; then
+            printf -v candidate '%q' "$candidate"
+        else
+            printf -v candidate '%q ' "$candidate"
         fi
         COMPREPLY+=("$candidate")
     done < <(git-get --complete "$cur" 2>/dev/null)
-    if (( quoted )); then
+    if [[ -n $REPLY_QUOTE ]]; then
         compopt -o filenames 2>/dev/null
-        if [[ ${#COMPREPLY[@]} -eq 1 && directory -eq 0 ]]; then
+        if [[ ${#COMPREPLY[@]} -eq 1 && $last != */ ]]; then
             compopt +o nospace 2>/dev/null
         fi
     fi

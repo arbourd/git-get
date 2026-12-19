@@ -2,15 +2,15 @@
 
 _git_get() {
     emulate -L zsh
-    # Index of git-get's first argument in $words (git get <repo> vs git-get <repo>).
     local start=2 i
     [[ "${words[1]}" == git ]] && start=3
-    # Under git's zsh wrapper CURRENT is shifted down by one but $words is not; cword is the real index - 1.
+    # The Git wrapper shifts CURRENT, so use cword to index the original words.
     [[ -n ${__git_cmd_idx-} ]] && start=$((__git_cmd_idx + 2))
     local pos=${cword:+$((cword + 1))}
     pos=${pos:-$CURRENT}
     local prefix="${cur-${words[$CURRENT]}}"
     local positional=0 repository=0
+    _ret=0
     for (( i = start; i < pos; i++ )); do
         case "${words[i]}" in
             --) (( positional )) && repository=1; positional=1 ;;
@@ -20,15 +20,14 @@ _git_get() {
     done
     if [[ "$prefix" == -* ]] && (( !positional )); then
         compadd -- -h --help -v --verbose --version
-        _ret=0
-        return
+        return 0
     fi
-    (( repository )) && { _ret=0; return }
-    local completions
-    completions=($(git-get --complete "$prefix" 2>/dev/null))
+    (( repository )) && return 0
+    local -a completions
+    completions=("${(@f)$(git-get --complete "$prefix" 2>/dev/null)}")
     compadd -S "" -- ${(M)completions:#*/}
     compadd -- ${completions:#*/}
-    _ret=0
+    return 0
 }
 
 _git-get() { _git_get "$@"; }
