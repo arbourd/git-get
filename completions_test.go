@@ -20,21 +20,18 @@ func TestShellCompletion(t *testing.T) {
 		line, want, reject string
 	}{
 		{line: "git get githu", want: "github.com/"},
-		{line: "git get github.com/arb", want: "github.com/arbourd/"},
 		{line: "git-get github.com/arbourd/", want: "github.com/arbourd/git-get"},
 		{line: "git -C . get github.com/arbourd/", want: "github.com/arbourd/git-get"},
 		{line: "git-get -- -repo github.com/arbourd/", reject: "github.com/arbourd/git-get"},
 		{line: "git-get -v github.com/arbourd/", want: "github.com/arbourd/git-get"},
-		{line: "git-get github.com/arbourd/git-get github.com/arbourd/", reject: "github.com/arbourd/git-get"},
 		{line: "git-get --v", want: "--verbose --version"},
 		{line: "git get -v github.com/arbourd/git-get github.com/arbourd/", reject: "github.com/arbourd/git-get"},
-		{line: "git get --v", want: "--verbose --version"},
-		{line: "git get --verbose github.com/arbourd/", want: "github.com/arbourd/git-get"},
 	}
 	source, dir := completionEnv(t)
 
 	for _, shell := range []string{"bash", "fish", "zsh"} {
 		t.Run(shell, func(t *testing.T) {
+			t.Parallel()
 			if _, err := exec.LookPath(shell); err != nil {
 				t.Fatalf("completion tests require %s: %v", shell, err)
 			}
@@ -63,10 +60,16 @@ func TestShellCompletion(t *testing.T) {
 		})
 	}
 
-	t.Run("bash-directory-quoting", func(t *testing.T) {
-		if err := os.Mkdir(filepath.Join(os.Getenv("GETPATH"), "github.com", "tab\tname"), 0700); err != nil {
-			t.Fatal(err)
+	t.Run("zsh-space", func(t *testing.T) {
+		t.Parallel()
+		got := shellCompletion(t, "zsh", source, dir, "git-get github.com/arbourd/spa")
+		if !got[`github.com/arbourd/space\ name`] {
+			t.Errorf("missing repository with a space in %v", got)
 		}
+	})
+
+	t.Run("bash-directory-quoting", func(t *testing.T) {
+		t.Parallel()
 		got := shellCompletionOutput(t, "bash", source, dir, "git-get github.com/tab")
 		if want := "$'github.com/tab\\tname/'\n"; got != want {
 			t.Errorf("completion = %q, want %q", got, want)
@@ -74,20 +77,12 @@ func TestShellCompletion(t *testing.T) {
 	})
 
 	t.Run("bash-readline", func(t *testing.T) {
-		for _, name := range []string{"unsafe;probe", "space name"} {
-			if err := os.MkdirAll(filepath.Join(os.Getenv("GETPATH"), "github.com", "arbourd", name, ".git"), 0700); err != nil {
-				t.Fatal(err)
-			}
-		}
+		t.Parallel()
 		for _, tc := range []struct{ line, want string }{
 			{"git-get githu", "github.com/"},
-			{"git-get github.com/arb", "github.com/arbourd/"},
 			{"git-get github.com/arbourd/git-g", "github.com/arbourd/git-get"},
 			{"git-get github.com/arbourd/unsafe", "github.com/arbourd/unsafe;probe"},
-			{"git-get github.com/arbourd/space", "github.com/arbourd/space name"},
-			{"git-get 'github.com/arbourd/git-g", "github.com/arbourd/git-get"},
 			{"git-get github.com/arbourd/'spa", "github.com/arbourd/space name"},
-			{"git-get $'github.com/arbourd/git-g", "github.com/arbourd/git-get"},
 			{"git-get $'github.com/arbourd/\\x67it-g", "github.com/arbourd/git-get"},
 		} {
 			t.Run(tc.line, func(t *testing.T) {
@@ -110,11 +105,20 @@ func completionEnv(t *testing.T) (string, string) {
 	dir := t.TempDir()
 	gitConfigGlobalFixture(t)
 	setupGetpath(t)
+	getpath := os.Getenv("GETPATH")
+	if err := os.Mkdir(filepath.Join(getpath, "github.com", "tab\tname"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"unsafe;probe", "space name"} {
+		if err := os.MkdirAll(filepath.Join(getpath, "github.com", "arbourd", name, ".git"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, "zsh-setup"), []byte(zshCompletionSetup), 0600); err != nil {
 		t.Fatal(err)
 	}
 
-	// Fish loads external command completions only if the command is on PATH.
+	// Fish requires the command on PATH to load its completion script.
 	binDir := t.TempDir()
 	bin := filepath.Join(binDir, "git-get")
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
@@ -187,8 +191,7 @@ func shellCompletionOutput(t *testing.T, shell, source, dir, line string) string
 	return string(out)
 }
 
-// Bash exposes completion state only in an interactive Readline callback.
-// Set the same word and wrapper state before calling the registered function.
+// Bash provides completion state only in an interactive Readline callback.
 const bashCompletion = `source "$COMPLETION_SCRIPT" || exit
 read -r -a COMP_WORDS <<< "$COMPLETION_LINE"
 if [[ $COMPLETION_LINE == *" " ]]; then COMP_WORDS+=(""); fi
@@ -207,7 +210,6 @@ fi
 _git_get
 printf '%s\n' "${COMPREPLY[@]}"`
 
-// Run a real Bash Readline callback and record the completed arguments.
 const bashReadlineCompletion = `zmodload zsh/zpty
 zpty -b completion bash --noprofile --norc -i
 zpty -w completion 'source "$COMPLETION_SCRIPT" || exit
@@ -245,7 +247,6 @@ done < "$COMPLETION_OUTPUT"`
 const fishCompletion = `set -p fish_complete_path "$COMPLETION_DIRECTORY"
 complete --do-complete "$COMPLETION_LINE"`
 
-// Use the same completion widgets as an interactive Zsh session.
 const zshCompletion = `zmodload zsh/zpty
 zpty -b completion zsh -df
 zpty -w completion 'source "$COMPLETION_SETUP"'

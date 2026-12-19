@@ -2,13 +2,10 @@ function __fish_gitget_completion
     git-get --complete (commandline -ct) 2>/dev/null
 end
 
-# True while no repository has been given yet.
 function __fish_gitget_needs_repo
-    set -l i 0
+    set -l words (commandline -opc)
     set -l positional 0
-    for t in (commandline -opc)
-        set i (math $i + 1)
-        test $i -eq 1; and continue
+    for t in $words[2..]
         if test $positional -eq 0
             if test "$t" = --
                 set positional 1
