@@ -26,7 +26,7 @@ The [release archives](https://github.com/arbourd/git-get/releases) include comp
 - Bash: Source `completions/git-get.bash` from `~/.bashrc`. Load Git's Bash completion first if you use `git get`.
 - Zsh: Source `completions/git-get.zsh` from `~/.zshrc` after `compinit`.
 - Fish: Copy `completions/git-get.fish` to `~/.config/fish/completions/`.
-- PowerShell: Dot-source `completions/git-get.ps1` from your profile.
+- PowerShell: Dot-source `completions/git-get.ps1` from your profile. Load any other Git completer first.
 
 ## Usage
 
